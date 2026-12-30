@@ -1,6 +1,12 @@
-use std::path::{Path, PathBuf};
+use std::{
+    ffi::OsString,
+    path::{Path, PathBuf},
+};
 
-use clap::Parser;
+use clap::{
+    builder::{OsStringValueParser, TypedValueParser},
+    Parser,
+};
 
 use crate::comms::Comms;
 
@@ -20,12 +26,29 @@ pub struct Args {
 
     #[clap(
         long,
+        value_name = "NAME",
+        value_parser = OsStringValueParser::new().try_map(parse_dir_name),
+        help = "Skip directories with this exact name and their subtrees during search (repeatable)"
+    )]
+    pub ignore_dir: Vec<OsString>,
+
+    #[clap(
+        long,
         help = "The highlight color to use for the selected entry. Must be a hex value"
     )]
     pub color: Option<String>,
 
     #[clap(short = 'l', long, help = "Whether or not to follow symlinks")]
     pub follow_links: bool,
+}
+
+fn parse_dir_name(value: OsString) -> Result<OsString, &'static str> {
+    let path = Path::new(&value);
+    if path.file_name() == Some(path.as_os_str()) {
+        Ok(value)
+    } else {
+        Err("expected a single directory name")
+    }
 }
 
 impl Args {
@@ -45,13 +68,22 @@ impl Args {
         loop {
             match iter.next() {
                 Some(Ok(entry)) => {
+                    if !entry.file_type().is_dir() {
+                        continue;
+                    }
+
+                    if self.ignore_dir.iter().any(|name| name == entry.file_name()) {
+                        iter.skip_current_dir();
+                        continue;
+                    }
+
                     let path = entry.path();
                     let is_target = path
                         .components()
                         .next_back()
                         .is_some_and(|x| x.as_os_str() == target_dir);
 
-                    if is_target && entry.file_type().is_dir() {
+                    if is_target {
                         // Do not continue searching the directory, as it is the target directory
                         iter.skip_current_dir();
                         debug!("Found entry");
@@ -67,5 +99,56 @@ impl Args {
         }
 
         comms.set_loading(false);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    async fn discover(root: &Path, options: &[&str]) -> Vec<PathBuf> {
+        let args = Args::try_parse_from(std::iter::once("dirkill").chain(options.iter().copied()))
+            .unwrap();
+        let comms = Comms::default();
+        args.get_files(root, &comms).await;
+        comms.push_sort_tick().await.unwrap();
+
+        let mut paths = Vec::new();
+        while let Some(entry) = comms.pop_entry().await.unwrap() {
+            paths.push(entry.entry.path().strip_prefix(root).unwrap().to_owned());
+        }
+        paths.sort();
+        paths
+    }
+
+    #[test]
+    fn rejects_paths_as_ignored_names() {
+        for name in ["", ".", "..", "project/cache"] {
+            assert!(Args::try_parse_from(["dirkill", "--ignore-dir", name]).is_err());
+        }
+    }
+
+    #[tokio::test]
+    async fn ignores_exact_directory_names_before_matching_targets() {
+        let root = std::env::temp_dir().join(format!("dirkill-test-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let paths = [
+            "archive/node_modules",
+            "archived/node_modules",
+            "project/cache/node_modules",
+        ];
+        for path in paths {
+            fs::create_dir_all(root.join(path)).unwrap();
+        }
+
+        let all = discover(&root, &[]).await;
+        let filtered = discover(&root, &["--ignore-dir", "archive", "--ignore-dir", "cache"]).await;
+        let none = discover(&root, &["--ignore-dir", "node_modules"]).await;
+        fs::remove_dir_all(root).unwrap();
+
+        assert_eq!(all, paths.map(PathBuf::from));
+        assert_eq!(filtered, [PathBuf::from("archived/node_modules")]);
+        assert_eq!(none, Vec::<PathBuf>::new());
     }
 }
