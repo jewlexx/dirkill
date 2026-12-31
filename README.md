@@ -19,7 +19,7 @@ still deletes everything inside it.
 ## TODO
 
 - [ ] Publish to scoop and aur
-- [ ] Add tests
+- [X] Add tests
 - [ ] Add warnings for dotfiles
 - [ ] Add warnings for symlinks
 - [ ] Remove possible places for panicking
