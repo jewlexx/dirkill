@@ -34,14 +34,8 @@ impl Sorting {
     }
 
     #[tracing::instrument(skip(self), ret)]
-    pub fn column(&self) -> Column {
-        self.column.clone()
-    }
-
-    #[tracing::instrument(skip(self))]
-    pub fn set_column(&mut self, column: Column) {
-        self.column = column.clone();
-        assert_eq!(self.column(), column);
+    pub fn column(&self) -> &Column {
+        &self.column
     }
 
     pub fn switch_column(&mut self) {
