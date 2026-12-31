@@ -7,10 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0]
+
 ### Added
 
 - `ignore_dir` flag #53 @xgenya
 
 For older version's changelogs, see the [releases](https://github.com/jewlexx/dirkill/releases) page.
 
-[Unreleased]: https://github.com/winpax/sfsu/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/winpax/sfsu/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/winpax/sfsu/compare/v0.3.1...0.4.0
