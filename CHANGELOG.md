@@ -15,5 +15,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 For older version's changelogs, see the [releases](https://github.com/jewlexx/dirkill/releases) page.
 
-[Unreleased]: https://github.com/winpax/sfsu/compare/v0.4.0...HEAD
-[0.4.0]: https://github.com/winpax/sfsu/compare/v0.3.1...0.4.0
+[Unreleased]: https://github.com/jewlexx/dirkill/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/jewlexx/dirkill/compare/v0.3.1...0.4.0
