@@ -17,7 +17,7 @@ chrono             = "0.4"
 clap               = { version = "4.5", features = ["derive"] }
 crossterm          = "0.29"
 flume              = "0.12"
-quork              = { version = "0.9", features = ["lock_api", "spin"] }
+quork              = { version = "0.10", features = ["lock_api", "spin"] }
 ratatui            = "0.30"
 spinners           = "5.0"
 strip-ansi-escapes = "0.2"
