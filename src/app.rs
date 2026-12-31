@@ -128,7 +128,7 @@ impl App {
     pub async fn next(&mut self) {
         let entries_len = self.sorting_state.sorted().await.len();
 
-        if self.index < entries_len.checked_sub(1).unwrap_or_default() {
+        if self.index < entries_len.saturating_sub(1) {
             self.index += 1;
         } else {
             self.index = 0;

@@ -11,7 +11,7 @@ pub fn recursive_size(path: impl AsRef<Path> + std::fmt::Debug) -> u64 {
             size += recursive_size(entry.path());
         }
     } else {
-        size += path.metadata().map(|x| x.len()).unwrap_or_default();
+        size += path.metadata().map_or_default(|x| x.len());
     }
 
     size
