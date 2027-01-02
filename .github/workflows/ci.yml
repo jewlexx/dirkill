@@ -17,9 +17,9 @@ jobs:
                 arch: [aarch64, i686, x86_64]
                 include:
                     - os: windows-latest
-                      target: [pc-windows-msvc]
+                      target: pc-windows-msvc
                     - os: ubuntu-latest
-                      target: [unknown-linux-gnu]
+                      target: unknown-linux-gnu
         steps:
             - name: Checkout sources
               uses: actions/checkout@v7
