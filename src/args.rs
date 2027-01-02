@@ -115,7 +115,7 @@ mod tests {
         comms.push_sort_tick().await.unwrap();
 
         let mut paths = Vec::new();
-        while let Some(entry) = comms.pop_entry().await.unwrap() {
+        while let Some(entry) = comms.pop_entry().unwrap() {
             paths.push(entry.entry.path().strip_prefix(root).unwrap().to_owned());
         }
         paths.sort();

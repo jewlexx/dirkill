@@ -155,9 +155,15 @@ impl App {
                 tokio::time::interval(Duration::from_millis(1000 / 24) /* 24fps */);
             loop {
                 // Ui-run
-                debug!("Changed: {}", self.comms.changed());
                 self.comms
-                    .handle_changed(|| terminal.draw(|f| self.ui(f)))
+                    .handle_changed(async || {
+                        trace!("Starting sort");
+                        let sorted = self.sorting_state.sorted().await;
+                        trace!("Finished sort");
+
+                        terminal.draw(|f| self.ui(&sorted, f))
+                    })
+                    .await
                     .transpose()?;
 
                 if event::poll(Duration::ZERO)? {
@@ -309,21 +315,31 @@ impl App {
 
         tokio::spawn(async move {
             loop {
-                if let Ok(tick) = comms.pop_entry().await {
-                    debug!("Popped entry. It contained data: {}", tick.is_some());
-                    if let Some(entry) = tick {
-                        sorting_state.add_entry(&entry).await;
+                match comms.pop_entry() {
+                    Ok(tick) => {
+                        debug!("Popped entry. It contained data: {}", tick.is_some());
+                        if let Some(entry) = tick {
+                            sorting_state.add_entry(&entry).await;
+                        }
+                        sorting_state.sort().await;
                     }
-                    sorting_state.sort().await;
-                } else {
-                    return;
+                    Err(e) => match e {
+                        flume::RecvTimeoutError::Timeout => {
+                            trace!("No entry popped");
+                            // This allows the task to be properly aborted,
+                            // and also stops it from hogging CPU
+                            // by not being stuck in a loop of sync code
+                            tokio::task::yield_now().await;
+                        }
+                        flume::RecvTimeoutError::Disconnected => return,
+                    },
                 }
             }
         })
     }
 
     #[tracing::instrument(skip_all)]
-    fn ui(&self, frame: &mut Frame<'_>) {
+    fn ui(&self, entries: &[Entry], frame: &mut Frame<'_>) {
         let mut state = TableState::default();
         state.select(Some(self.index));
 
@@ -338,11 +354,7 @@ impl App {
 
         let block = Block::default();
 
-        trace!("Starting sort");
-        let list_entries = self.sorting_state.blocking_sorted().clone();
-        trace!("Finished sort");
-
-        let list_rows = list_entries
+        let list_rows = entries
             .iter()
             .map(|entry| entry.to_row())
             .collect::<Vec<_>>();

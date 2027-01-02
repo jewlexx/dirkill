@@ -1,11 +1,8 @@
 pub mod column;
 
-use std::{
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        Arc,
-    },
-    thread,
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc,
 };
 
 use quork::prelude::FlipImmut;
@@ -49,8 +46,9 @@ impl Sorting {
     #[tracing::instrument(skip(self))]
     pub async fn sort(&self) {
         let mut unsorted = self.sorted.lock().await;
+        let col = self.column();
         unsorted.sort_unstable_by(|a, b| {
-            match self.column() {
+            match col {
                 column if column.is_name() => a.original.entry.path().cmp(b.original.entry.path()),
                 // Sorting is inverse here, because we want the larger size to be first
                 column if column.is_size() => b.size.cmp(&a.size),
@@ -68,15 +66,6 @@ impl Sorting {
 
     pub async fn sorted(&self) -> Vec<Entry> {
         self.sorted.lock().await.clone()
-    }
-
-    pub fn blocking_sorted(&self) -> Vec<Entry> {
-        thread::scope(|scope| {
-            scope
-                .spawn(|| self.sorted.blocking_lock().clone())
-                .join()
-                .unwrap()
-        })
     }
 
     pub fn sorted_mut(&self) -> Arc<Mutex<Vec<Entry>>> {

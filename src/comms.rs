@@ -1,9 +1,12 @@
-use std::sync::{
-    atomic::{AtomicBool, Ordering},
-    Arc,
+use std::{
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
+    time::Duration,
 };
 
-use flume::{unbounded, Receiver, RecvError, SendError, Sender};
+use flume::{unbounded, Receiver, RecvTimeoutError, SendError, Sender};
 
 use crate::files::DirEntry;
 
@@ -52,9 +55,9 @@ impl Comms {
         self.changed.load(Ordering::Relaxed)
     }
 
-    pub fn handle_changed<R>(&self, cb: impl FnOnce() -> R) -> Option<R> {
+    pub async fn handle_changed<R>(&self, cb: impl AsyncFnOnce() -> R) -> Option<R> {
         if self.changed() {
-            let r = cb();
+            let r = cb().await;
             self.set_changed(false);
             Some(r)
         } else {
@@ -76,7 +79,7 @@ impl Comms {
             .map_err(|_| SendError(()))
     }
 
-    pub async fn pop_entry(&self) -> Result<Option<DirEntry>, RecvError> {
-        self.entries_rx.recv_async().await
+    pub fn pop_entry(&self) -> Result<Option<DirEntry>, RecvTimeoutError> {
+        self.entries_rx.recv_timeout(Duration::from_millis(100))
     }
 }
