@@ -1,13 +1,7 @@
-use std::{
-    collections::HashSet,
-    ffi::OsString,
-    path::{Path, PathBuf},
-    rc::Rc,
-    sync::Arc,
-};
+use std::{collections::HashSet, ffi::OsString, path::Path, sync::Arc};
 
 use clap::{
-    builder::{OsStringValueParser, TypedValueParser},
+    builder::{OsStringValueParser, PathBufValueParser, TypedValueParser},
     Parser,
 };
 
@@ -19,13 +13,19 @@ pub struct Args {
     #[clap(
         short,
         long,
+        value_parser = PathBufValueParser::new().map(Arc::<Path>::from),
         default_value = "node_modules",
         help = "The directory to remove"
     )]
-    pub target: PathBuf,
+    pub target: Arc<Path>,
 
-    #[clap(short, long, default_value = ".", help = "The directory to search")]
-    pub dir: PathBuf,
+    #[clap(
+        short,
+        long,
+        value_parser = PathBufValueParser::new().map(Arc::<Path>::from),
+        default_value = ".", help = "The directory to search"
+    )]
+    pub dir: Arc<Path>,
 
     #[clap(
         long,
@@ -58,7 +58,7 @@ impl Args {
     #[tracing::instrument(skip_all)]
     pub async fn get_files(&self, search_dir: impl AsRef<Path> + core::fmt::Debug, comms: &Comms) {
         let search_dir = search_dir.as_ref();
-        let target_dir = &self.target;
+        let target_dir = self.target.clone();
 
         debug!("Searching for files in {:?}", search_dir);
 
@@ -72,18 +72,22 @@ impl Args {
             usize::from(cores),
             dua_core::Order::ParentFirst,
             dua_core::Options::default().skip_metadata(),
-            move |entry| {
-                // target dir
-                if entry.file_name == *target_dir {
-                    return false;
-                }
+            {
+                let target_dir = target_dir.clone();
+                let ignore_dirs = ignore_dirs.clone();
+                move |entry| {
+                    // target dir
+                    if entry.file_name == *target_dir {
+                        return false;
+                    }
 
-                // ignored
-                if ignore_dirs.iter().any(|name| *name == entry.file_name) {
-                    return false;
-                }
+                    // ignored
+                    if ignore_dirs.iter().any(|name| *name == entry.file_name) {
+                        return false;
+                    }
 
-                true
+                    true
+                }
             },
         );
         for entry in walk {
@@ -94,7 +98,7 @@ impl Args {
                     }
 
                     let path = entry.path();
-                    let is_target = path.file_name().is_some_and(|x| x == target_dir);
+                    let is_target = path.file_name().is_some_and(|x| x == *target_dir);
 
                     if is_target {
                         debug!("Found entry");
@@ -102,7 +106,7 @@ impl Args {
                         comms.set_changed(true);
                     }
                 }
-                Err(e) => break,
+                Err(_) => break,
             }
         }
 
@@ -113,7 +117,7 @@ impl Args {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
+    use std::{fs, path::PathBuf};
 
     async fn discover(root: &Path, options: &[&str]) -> Vec<PathBuf> {
         let args = Args::try_parse_from(std::iter::once("dirkill").chain(options.iter().copied()))
