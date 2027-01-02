@@ -103,7 +103,7 @@ impl Args {
 
                     if is_target {
                         debug!("Found entry");
-                        comms.push_entry(entry.into()).await.unwrap();
+                        comms.push_entry(entry.try_into()?).await.unwrap();
                         comms.set_changed(true);
                     }
                 }
