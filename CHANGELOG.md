@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `ignore_dir` flag #53 @xgenya
 
+### Fixed
+
+- New entries not being added to UI after being discovered
+
 For older version's changelogs, see the [releases](https://github.com/jewlexx/dirkill/releases) page.
 
 [Unreleased]: https://github.com/jewlexx/dirkill/compare/v0.4.0...HEAD
