@@ -22,6 +22,12 @@ use crate::{
     sorting::{Column, Sorting},
 };
 
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("Index out of bounds {0}")]
+    MissingEntry(usize),
+}
+
 pub fn pre_exit() -> anyhow::Result<()> {
     use crossterm::terminal::{disable_raw_mode, LeaveAlternateScreen};
 
@@ -53,29 +59,10 @@ impl From<Column> for usize {
     }
 }
 
-#[derive(Debug, Clone)]
-pub struct Entry {
-    pub path: String,
-    pub size: u64,
-    pub state: DeletionState,
-    pub original: DirEntry,
-}
-
-impl<'a> From<&'a DirEntry> for Entry {
-    fn from(entry: &'a DirEntry) -> Self {
-        Self {
-            path: entry.entry.path().display().to_string(),
-            size: entry.size,
-            state: entry.deletion_state,
-            original: entry.clone(),
-        }
-    }
-}
-
-impl Entry {
+impl DirEntry {
     fn to_row(&self) -> Row<'_> {
-        Row::new([self.path.clone(), {
-            match self.state {
+        Row::new([self.path.display().to_string().clone(), {
+            match self.deletion_state {
                 DeletionState::Deleted => "[DELETED]".to_string(),
                 DeletionState::Error => "[ERROR DELETING]".red().to_string(),
                 state => {
@@ -158,7 +145,7 @@ impl App {
                 self.comms
                     .handle_changed(async || {
                         trace!("Starting sort");
-                        let sorted = self.sorting_state.sorted().await;
+                        let sorted: Vec<DirEntry> = self.sorting_state.sorted().await;
                         trace!("Finished sort");
 
                         terminal.draw(|f| self.ui(&sorted, f))
@@ -179,7 +166,7 @@ impl App {
                                 KeyCode::Right | KeyCode::Left => {
                                     self.sorting_state.switch_column();
                                 }
-                                KeyCode::Char(' ') => self.delete_entry(self.index).await,
+                                KeyCode::Char(' ') => _ = self.delete_entry(self.index).await,
                                 code => {
                                     debug!("{}", code);
                                 }
@@ -203,7 +190,7 @@ impl App {
     }
 
     #[tracing::instrument]
-    async fn delete_entry(&mut self, index: usize) {
+    async fn delete_entry(&mut self, index: usize) -> Result<(), Error> {
         let sorting_state = self.sorting_state.clone();
         let sorted = sorting_state.sorted_mut();
 
@@ -212,17 +199,19 @@ impl App {
             let mut entries = sorted.lock().await;
             if entries
                 .get_mut(index)
-                .is_some_and(|entry| entry.state == DeletionState::Deleted)
+                .is_some_and(|entry| entry.deletion_state == DeletionState::Deleted)
             {
                 entries.remove(index);
 
-                return;
+                return Ok(());
             }
 
-            let entry = entries.get_mut(index).unwrap();
-            entry.state = DeletionState::Deleting;
+            let Some(entry) = entries.get_mut(index) else {
+                return Err(Error::MissingEntry(index));
+            };
+            entry.deletion_state = DeletionState::Deleting;
 
-            entry.original.entry.path().to_path_buf()
+            entry.path.clone()
         };
 
         let comms = self.comms.clone();
@@ -234,11 +223,18 @@ impl App {
             };
 
             let mut entries = sorted.lock().await;
-            let entry = entries.get_mut(index).unwrap();
+            let Some(entry) = entries.get_mut(index) else {
+                error!(
+                    "Entry did not exist when attempting to update state. This is likely harmless."
+                );
+                return;
+            };
 
-            entry.state = state;
+            entry.deletion_state = state;
             comms.set_changed(true);
         });
+
+        Ok(())
     }
 
     fn title(&self) -> Paragraph<'_> {
@@ -339,7 +335,7 @@ impl App {
     }
 
     #[tracing::instrument(skip_all)]
-    fn ui(&self, entries: &[Entry], frame: &mut Frame<'_>) {
+    fn ui(&self, entries: &[DirEntry], frame: &mut Frame<'_>) {
         let mut state = TableState::default();
         state.select(Some(self.index));
 

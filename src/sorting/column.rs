@@ -1,7 +1,4 @@
-use std::{
-    convert::Infallible,
-    sync::{atomic::AtomicBool, Arc},
-};
+use std::sync::{atomic::AtomicBool, Arc};
 
 use quork::{prelude::Flip, traits::flip::FlipImmut};
 
@@ -58,11 +55,10 @@ impl Flip for Column {
 }
 
 impl<'a> FlipImmut<'a, Column> for Column {
-    type Error = Infallible;
+    type Error = quork::traits::flip::Error<bool>;
 
     fn try_flip(&'a self) -> Result<(), Self::Error> {
-        _ = self.0.try_flip();
-        Ok(())
+        self.0.try_flip()
     }
 
     fn try_flipped(&'a self) -> Result<Column, Self::Error> {

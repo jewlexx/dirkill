@@ -1,66 +1,71 @@
-use ratatui::style::Color;
+use std::str::FromStr;
 
-fn validate_chars(string: impl AsRef<str>) -> anyhow::Result<()> {
-    let mut chars = string.as_ref().chars();
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+pub enum Colour {
+    Rgb { r: u8, g: u8, b: u8 },
+    Tui(ratatui::style::Color),
+}
 
-    if chars.all(|c| c.is_ascii_hexdigit()) {
-        Ok(())
-    } else {
-        anyhow::bail!("Invalid hex")
+impl FromStr for Colour {
+    type Err = anyhow::Error;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        fn validate_chars(string: impl AsRef<str>) -> bool {
+            string.as_ref().chars().all(|c| c.is_ascii_hexdigit())
+        }
+
+        fn validate_hex_len(len: usize) -> bool {
+            !((len == 4 || len == 8) || (len != 3 && len != 6))
+        }
+
+        let hex_value = s.trim_start_matches('#');
+        let hex_value_len = hex_value.len();
+
+        if !validate_chars(hex_value) || !validate_hex_len(hex_value_len) {
+            return Ok(Self::Tui(s.parse()?));
+        }
+
+        let valid_hex = if hex_value_len == 3 {
+            let mut valid_hex = String::with_capacity(6);
+
+            for c in hex_value.chars() {
+                valid_hex.push(c);
+                valid_hex.push(c);
+            }
+
+            valid_hex
+        } else {
+            hex_value.to_string()
+        };
+
+        let hex_u32 = u32::from_str_radix(&valid_hex, 16)?;
+
+        #[allow(clippy::cast_possible_truncation)]
+        let r = (hex_u32 >> 16) as u8;
+        let g = ((hex_u32 >> 8) & 0x00FF) as u8;
+        let b = (hex_u32 & 0x0000_00FF) as u8;
+
+        // TMP
+        Ok(Self::Rgb { r, g, b })
     }
 }
 
-fn validate_hex_len(len: usize) -> anyhow::Result<()> {
-    if len == 4 || len == 8 {
-        anyhow::bail!("Alpha is included in hex");
+impl std::fmt::Display for Colour {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Colour::Rgb { r, g, b } => write!(f, "#{r:#02x}{g:#02x}{b:#02x}"),
+            Colour::Tui(color) => std::fmt::Display::fmt(color, f),
+        }
     }
-
-    if len != 3 && len != 6 {
-        anyhow::bail!("Invalid hex length");
-    }
-
-    Ok(())
 }
 
-fn hex_3_to_6(hex_trois: &str) -> String {
-    let mut hex = String::new();
-
-    for c in hex_trois.chars() {
-        // Double the given char to create 6 digit hex
-        // More info here <https://www.w3schools.com/css/css_colors_hex.asp>
-        hex.push(c);
-        hex.push(c);
+impl From<Colour> for ratatui::style::Color {
+    fn from(value: Colour) -> Self {
+        match value {
+            Colour::Rgb { r, g, b } => Self::Rgb(r, g, b),
+            Colour::Tui(x) => x,
+        }
     }
-
-    hex
-}
-
-pub fn parse_hex(raw_hex: impl AsRef<str>) -> anyhow::Result<Color> {
-    let raw_hex = raw_hex.as_ref();
-
-    let hex_value = raw_hex.trim_start_matches('#');
-
-    validate_chars(hex_value)?;
-
-    let hex_value_len = hex_value.len();
-
-    validate_hex_len(hex_value_len)?;
-
-    let hex_valid = if hex_value_len == 3 {
-        hex_3_to_6(hex_value)
-    } else {
-        hex_value.to_string()
-    };
-
-    let hex_u32 = u32::from_str_radix(&hex_valid, 16)?;
-
-    #[allow(clippy::cast_possible_truncation)]
-    let r = (hex_u32 >> 16) as u8;
-    let g = ((hex_u32 >> 8) & 0x00FF) as u8;
-    let b = (hex_u32 & 0x0000_00FF) as u8;
-
-    // TMP
-    Ok(Color::Rgb(r, g, b))
 }
 
 #[cfg(test)]
@@ -71,9 +76,26 @@ mod tests {
 
     #[test]
     fn test_parse_hex() {
-        assert_eq!(parse_hex("#fff").unwrap(), Color::Rgb(255, 255, 255));
-        assert_eq!(parse_hex("#000").unwrap(), Color::Rgb(0, 0, 0));
-        assert_eq!(parse_hex("#c19c00").unwrap(), Color::Rgb(193, 156, 0));
+        assert_eq!(
+            Colour::from_str("#fff").unwrap(),
+            Colour::Rgb {
+                r: 255,
+                g: 255,
+                b: 255
+            },
+        );
+        assert_eq!(
+            Colour::from_str("#000").unwrap(),
+            Colour::Rgb { r: 0, g: 0, b: 0 }
+        );
+        assert_eq!(
+            Colour::from_str("#c19c00").unwrap(),
+            Colour::Rgb {
+                r: 193,
+                g: 156,
+                b: 0,
+            }
+        );
     }
 
     #[rstest]

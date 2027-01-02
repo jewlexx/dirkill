@@ -16,16 +16,17 @@ bytesize           = "2.0"
 chrono             = "0.4"
 clap               = { version = "4.5", features = ["derive"] }
 crossterm          = "0.29"
+dua-core           = "7.1"
 flume              = "0.12"
 quork              = { version = "0.10", features = ["lock_api", "spin"] }
 ratatui            = "0.30"
 spinners           = "5.0"
 strip-ansi-escapes = "0.2"
+thiserror          = "2.0"
 tokio              = { version = "1.42", features = ["full", "tracing"] }
 tracing            = "0.1"
 tracing-appender   = "0.2"
 tracing-subscriber = "0.3"
-walkdir            = "3.1"
 
 [dev-dependencies]
 fs_extra = "1.3"

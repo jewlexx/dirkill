@@ -8,7 +8,7 @@ use std::sync::{
 use quork::prelude::FlipImmut;
 use tokio::sync::Mutex;
 
-use crate::{app::Entry, comms::Comms, files::DirEntry};
+use crate::{comms::Comms, files::DirEntry};
 
 pub use column::Column;
 
@@ -16,7 +16,7 @@ pub use column::Column;
 pub struct Sorting {
     column: Column,
     inverted: Arc<AtomicBool>,
-    sorted: Arc<Mutex<Vec<Entry>>>,
+    sorted: Arc<Mutex<Vec<DirEntry>>>,
     comms: Comms,
 }
 
@@ -40,7 +40,7 @@ impl Sorting {
     }
 
     pub async fn add_entry(&self, new_entry: &DirEntry) {
-        self.sorted.lock().await.push(Entry::from(new_entry));
+        self.sorted.lock().await.push(new_entry.clone());
     }
 
     #[tracing::instrument(skip(self))]
@@ -49,7 +49,7 @@ impl Sorting {
         let col = self.column();
         unsorted.sort_unstable_by(|a, b| {
             match col {
-                column if column.is_name() => a.original.entry.path().cmp(b.original.entry.path()),
+                column if column.is_name() => a.path.cmp(&b.path),
                 // Sorting is inverse here, because we want the larger size to be first
                 column if column.is_size() => b.size.cmp(&a.size),
                 _ => unreachable!(),
@@ -64,11 +64,11 @@ impl Sorting {
         self.comms.set_loading(false);
     }
 
-    pub async fn sorted(&self) -> Vec<Entry> {
+    pub async fn sorted(&self) -> Vec<DirEntry> {
         self.sorted.lock().await.clone()
     }
 
-    pub fn sorted_mut(&self) -> Arc<Mutex<Vec<Entry>>> {
+    pub fn sorted_mut(&self) -> Arc<Mutex<Vec<DirEntry>>> {
         self.sorted.clone()
     }
 }

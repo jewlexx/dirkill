@@ -5,7 +5,6 @@ use app::App;
 use args::Args;
 use clap::Parser;
 use comms::Comms;
-use ratatui::style::Color;
 use spinners::{Spinner, Spinners};
 
 mod app;
@@ -28,7 +27,9 @@ async fn main() {
     assert!(logs::init_tracing().is_ok(), "Failed to initialize tracing");
 
     std::panic::set_hook(Box::new(|info| {
-        app::pre_exit().unwrap();
+        if let Err(e) = app::pre_exit() {
+            eprintln!("{e}");
+        }
 
         eprintln!("{info}");
     }));
@@ -37,19 +38,15 @@ async fn main() {
 
     let args = Args::parse();
 
-    let color = match args.color.as_ref().map(color::parse_hex) {
-        Some(Ok(color)) => color,
-        _ => Color::Yellow,
-    };
-
     let comms = Comms::default();
 
-    let app = App::new(color, comms.clone());
+    let app = App::new(args.color.into(), comms.clone());
 
     let sorting_task = app.sort_entries();
 
     let discovery_task = tokio::spawn(async move {
-        args.get_files(&args.dir, &comms).await;
+        args.get_files(&args.dir, &comms).await?;
+        Ok::<(), anyhow::Error>(())
     });
 
     if app.run().await.is_err() {

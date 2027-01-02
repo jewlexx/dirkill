@@ -1,14 +1,11 @@
-use std::{
-    ffi::OsString,
-    path::{Path, PathBuf},
-};
+use std::{ffi::OsString, path::Path, sync::Arc};
 
 use clap::{
-    builder::{OsStringValueParser, TypedValueParser},
+    builder::{OsStringValueParser, PathBufValueParser, TypedValueParser},
     Parser,
 };
 
-use crate::comms::Comms;
+use crate::{color::Colour, comms::Comms};
 
 #[derive(Debug, Clone, Parser)]
 #[clap(name = "Dir Kill", version, author, about)]
@@ -16,13 +13,19 @@ pub struct Args {
     #[clap(
         short,
         long,
+        value_parser = PathBufValueParser::new().map(Arc::<Path>::from),
         default_value = "node_modules",
         help = "The directory to remove"
     )]
-    pub target: PathBuf,
+    pub target: Arc<Path>,
 
-    #[clap(short, long, default_value = ".", help = "The directory to search")]
-    pub dir: PathBuf,
+    #[clap(
+        short,
+        long,
+        value_parser = PathBufValueParser::new().map(Arc::<Path>::from),
+        default_value = ".", help = "The directory to search"
+    )]
+    pub dir: Arc<Path>,
 
     #[clap(
         long,
@@ -34,9 +37,10 @@ pub struct Args {
 
     #[clap(
         long,
-        help = "The highlight color to use for the selected entry. Must be a hex value"
+        help = "The highlight color to use for the selected entry. Must be a hex value, or colour name",
+        default_value = "yellow"
     )]
-    pub color: Option<String>,
+    pub color: Colour,
 
     #[clap(short = 'l', long, help = "Whether or not to follow symlinks")]
     pub follow_links: bool,
@@ -53,70 +57,85 @@ fn parse_dir_name(value: OsString) -> Result<OsString, &'static str> {
 
 impl Args {
     #[tracing::instrument(skip_all)]
-    pub async fn get_files(&self, search_dir: impl AsRef<Path> + core::fmt::Debug, comms: &Comms) {
+    pub async fn get_files(
+        &self,
+        search_dir: impl AsRef<Path> + core::fmt::Debug,
+        comms: &Comms,
+    ) -> anyhow::Result<()> {
         let search_dir = search_dir.as_ref();
-        let target_dir = &self.target;
+        let target_dir = self.target.clone();
 
         debug!("Searching for files in {:?}", search_dir);
 
-        let mut iter = walkdir::WalkDir::new(search_dir)
-            .follow_links(self.follow_links)
-            .into_iter();
+        let cores = std::thread::available_parallelism()?;
+        let ignore_dirs: Arc<[OsString]> = self.ignore_dir.clone().into();
 
         debug!("Getting files");
 
-        loop {
-            match iter.next() {
-                Some(Ok(entry)) => {
-                    if !entry.file_type().is_dir() {
-                        continue;
+        let walk = dua_core::walk(
+            search_dir,
+            usize::from(cores),
+            dua_core::Order::ParentFirst,
+            dua_core::Options::default().skip_metadata(),
+            {
+                let target_dir = target_dir.clone();
+                let ignore_dirs = ignore_dirs.clone();
+                move |entry| {
+                    // target dir
+                    if entry.file_name == *target_dir {
+                        return false;
                     }
 
-                    if self.ignore_dir.iter().any(|name| name == entry.file_name()) {
-                        iter.skip_current_dir();
+                    // ignored
+                    if ignore_dirs.contains(&entry.file_name) {
+                        return false;
+                    }
+
+                    true
+                }
+            },
+        );
+        for entry in walk {
+            match entry {
+                Ok(entry) => {
+                    if !entry.file_type.is_dir() {
                         continue;
                     }
 
                     let path = entry.path();
-                    let is_target = path
-                        .components()
-                        .next_back()
-                        .is_some_and(|x| x.as_os_str() == target_dir);
+                    let is_target = path.file_name().is_some_and(|x| x == *target_dir);
 
                     if is_target {
-                        // Do not continue searching the directory, as it is the target directory
-                        iter.skip_current_dir();
                         debug!("Found entry");
-                        comms.push_entry(entry.into()).await.unwrap();
+                        comms.push_entry(entry.try_into()?).await?;
                         comms.set_changed(true);
                     }
                 }
-                None => {
-                    break;
-                }
-                _ => {}
+                Err(_) => break,
             }
         }
 
         comms.set_loading(false);
+
+        Ok(())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
+    use std::{fs, path::PathBuf};
 
     async fn discover(root: &Path, options: &[&str]) -> Vec<PathBuf> {
         let args = Args::try_parse_from(std::iter::once("dirkill").chain(options.iter().copied()))
             .unwrap();
         let comms = Comms::default();
-        args.get_files(root, &comms).await;
+        args.get_files(root, &comms).await.unwrap();
         comms.push_sort_tick().await.unwrap();
 
         let mut paths = Vec::new();
         while let Some(entry) = comms.pop_entry().unwrap() {
-            paths.push(entry.entry.path().strip_prefix(root).unwrap().to_owned());
+            paths.push(entry.path.strip_prefix(root).unwrap().to_owned());
         }
         paths.sort();
         paths
