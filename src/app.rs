@@ -95,7 +95,6 @@ impl Entry {
 #[derive(Debug)]
 pub struct App {
     index: usize,
-    state: TableState,
     highlight_color: Color,
     comms: Comms,
     sorting_state: Sorting,
@@ -117,7 +116,6 @@ impl App {
     pub fn new(highlight_color: Color, comms: Comms) -> Self {
         Self {
             index: 0,
-            state: TableState::default(),
             highlight_color,
             comms,
             sorting_state: Sorting::default(),
@@ -158,10 +156,9 @@ impl App {
             loop {
                 // Ui-run
                 debug!("Changed: {}", self.comms.changed());
-                if self.comms.changed() {
-                    self.comms.set_changed(false);
-                    terminal.draw(|f| self.ui(f))?;
-                }
+                self.comms
+                    .handle_changed(|| terminal.draw(|f| self.ui(f)))
+                    .transpose()?;
 
                 if event::poll(Duration::ZERO)? {
                     if let Event::Key(key) = event::read()? {
@@ -326,8 +323,9 @@ impl App {
     }
 
     #[tracing::instrument(skip_all)]
-    fn ui(&mut self, frame: &mut Frame<'_>) {
-        self.state.select(Some(self.index));
+    fn ui(&self, frame: &mut Frame<'_>) {
+        let mut state = TableState::default();
+        state.select(Some(self.index));
 
         let chunks = Layout::default()
             .constraints(Self::LAYOUT_CONSTRAINTS)
@@ -355,6 +353,6 @@ impl App {
             .block(block)
             .row_highlight_style(self.row_highlight());
 
-        frame.render_stateful_widget(table, chunks[2], &mut self.state);
+        frame.render_stateful_widget(table, chunks[2], &mut state);
     }
 }

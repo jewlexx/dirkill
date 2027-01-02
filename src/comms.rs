@@ -46,9 +46,20 @@ impl Comms {
     pub fn set_changed(&self, changed: bool) {
         self.changed.store(changed, Ordering::Relaxed);
     }
+
     #[must_use]
     pub fn changed(&self) -> bool {
         self.changed.load(Ordering::Relaxed)
+    }
+
+    pub fn handle_changed<R>(&self, cb: impl FnOnce() -> R) -> Option<R> {
+        if self.changed() {
+            let r = cb();
+            self.set_changed(false);
+            Some(r)
+        } else {
+            None
+        }
     }
 
     pub async fn push_entry(&self, entry: DirEntry) -> Result<(), SendError<()>> {
