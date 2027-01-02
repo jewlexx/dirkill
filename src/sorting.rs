@@ -46,8 +46,9 @@ impl Sorting {
     #[tracing::instrument(skip(self))]
     pub async fn sort(&self) {
         let mut unsorted = self.sorted.lock().await;
+        let col = self.column();
         unsorted.sort_unstable_by(|a, b| {
-            match self.column() {
+            match col {
                 column if column.is_name() => a.original.entry.path().cmp(b.original.entry.path()),
                 // Sorting is inverse here, because we want the larger size to be first
                 column if column.is_size() => b.size.cmp(&a.size),

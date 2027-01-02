@@ -155,7 +155,6 @@ impl App {
                 tokio::time::interval(Duration::from_millis(1000 / 24) /* 24fps */);
             loop {
                 // Ui-run
-                debug!("Changed: {}", self.comms.changed());
                 self.comms
                     .handle_changed(async || {
                         trace!("Starting sort");
@@ -316,14 +315,18 @@ impl App {
 
         tokio::spawn(async move {
             loop {
-                if let Ok(tick) = comms.pop_entry().await {
-                    debug!("Popped entry. It contained data: {}", tick.is_some());
-                    if let Some(entry) = tick {
-                        sorting_state.add_entry(&entry).await;
+                match comms.pop_entry() {
+                    Ok(tick) => {
+                        debug!("Popped entry. It contained data: {}", tick.is_some());
+                        if let Some(entry) = tick {
+                            sorting_state.add_entry(&entry).await;
+                        }
+                        sorting_state.sort().await;
                     }
-                    sorting_state.sort().await;
-                } else {
-                    return;
+                    Err(e) => match e {
+                        flume::RecvTimeoutError::Timeout => trace!("No entry popped"),
+                        flume::RecvTimeoutError::Disconnected => return,
+                    },
                 }
             }
         })
