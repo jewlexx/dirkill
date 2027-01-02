@@ -52,9 +52,9 @@ impl Comms {
         self.changed.load(Ordering::Relaxed)
     }
 
-    pub fn handle_changed<R>(&self, cb: impl FnOnce() -> R) -> Option<R> {
+    pub async fn handle_changed<R>(&self, cb: impl AsyncFnOnce() -> R) -> Option<R> {
         if self.changed() {
-            let r = cb();
+            let r = cb().await;
             self.set_changed(false);
             Some(r)
         } else {

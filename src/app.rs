@@ -157,7 +157,14 @@ impl App {
                 // Ui-run
                 debug!("Changed: {}", self.comms.changed());
                 self.comms
-                    .handle_changed(|| terminal.draw(|f| self.ui(f)))
+                    .handle_changed(async || {
+                        trace!("Starting sort");
+                        let sorted = self.sorting_state.sorted().await;
+                        trace!("Finished sort");
+
+                        terminal.draw(|f| self.ui(&sorted, f))
+                    })
+                    .await
                     .transpose()?;
 
                 if event::poll(Duration::ZERO)? {
@@ -323,7 +330,7 @@ impl App {
     }
 
     #[tracing::instrument(skip_all)]
-    fn ui(&self, frame: &mut Frame<'_>) {
+    fn ui(&self, entries: &[Entry], frame: &mut Frame<'_>) {
         let mut state = TableState::default();
         state.select(Some(self.index));
 
@@ -338,11 +345,7 @@ impl App {
 
         let block = Block::default();
 
-        trace!("Starting sort");
-        let list_entries = self.sorting_state.blocking_sorted().clone();
-        trace!("Finished sort");
-
-        let list_rows = list_entries
+        let list_rows = entries
             .iter()
             .map(|entry| entry.to_row())
             .collect::<Vec<_>>();

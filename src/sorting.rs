@@ -1,11 +1,8 @@
 pub mod column;
 
-use std::{
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        Arc,
-    },
-    thread,
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc,
 };
 
 use quork::prelude::FlipImmut;
@@ -68,15 +65,6 @@ impl Sorting {
 
     pub async fn sorted(&self) -> Vec<Entry> {
         self.sorted.lock().await.clone()
-    }
-
-    pub fn blocking_sorted(&self) -> Vec<Entry> {
-        thread::scope(|scope| {
-            scope
-                .spawn(|| self.sorted.blocking_lock().clone())
-                .join()
-                .unwrap()
-        })
     }
 
     pub fn sorted_mut(&self) -> Arc<Mutex<Vec<Entry>>> {
