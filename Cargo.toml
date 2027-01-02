@@ -22,6 +22,7 @@ quork              = { version = "0.10", features = ["lock_api", "spin"] }
 ratatui            = "0.30"
 spinners           = "5.0"
 strip-ansi-escapes = "0.2"
+thiserror = "2.0.31"
 tokio              = { version = "1.42", features = ["full", "tracing"] }
 tracing            = "0.1"
 tracing-appender   = "0.2"

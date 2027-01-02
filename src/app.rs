@@ -22,6 +22,12 @@ use crate::{
     sorting::{Column, Sorting},
 };
 
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("Index out of bounds {0}")]
+    MissingEntry(usize),
+}
+
 pub fn pre_exit() -> anyhow::Result<()> {
     use crossterm::terminal::{disable_raw_mode, LeaveAlternateScreen};
 
@@ -179,7 +185,7 @@ impl App {
                                 KeyCode::Right | KeyCode::Left => {
                                     self.sorting_state.switch_column();
                                 }
-                                KeyCode::Char(' ') => self.delete_entry(self.index).await,
+                                KeyCode::Char(' ') => _ = self.delete_entry(self.index).await,
                                 code => {
                                     debug!("{}", code);
                                 }
@@ -203,7 +209,7 @@ impl App {
     }
 
     #[tracing::instrument]
-    async fn delete_entry(&mut self, index: usize) {
+    async fn delete_entry(&mut self, index: usize) -> Result<(), Error> {
         let sorting_state = self.sorting_state.clone();
         let sorted = sorting_state.sorted_mut();
 
@@ -216,10 +222,12 @@ impl App {
             {
                 entries.remove(index);
 
-                return;
+                return Ok(());
             }
 
-            let entry = entries.get_mut(index).unwrap();
+            let Some(entry) = entries.get_mut(index) else {
+                return Err(Error::MissingEntry(index));
+            };
             entry.state = DeletionState::Deleting;
 
             entry.original.entry.path().to_path_buf()
@@ -234,11 +242,18 @@ impl App {
             };
 
             let mut entries = sorted.lock().await;
-            let entry = entries.get_mut(index).unwrap();
+            let Some(entry) = entries.get_mut(index) else {
+                error!(
+                    "Entry did not exist when attempting to update state. This is likely harmless."
+                );
+                return;
+            };
 
             entry.state = state;
             comms.set_changed(true);
         });
+
+        Ok(())
     }
 
     fn title(&self) -> Paragraph<'_> {
