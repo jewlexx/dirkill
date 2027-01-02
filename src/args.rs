@@ -1,6 +1,9 @@
 use std::{
+    collections::HashSet,
     ffi::OsString,
     path::{Path, PathBuf},
+    rc::Rc,
+    sync::Arc,
 };
 
 use clap::{
@@ -30,7 +33,7 @@ pub struct Args {
         value_parser = OsStringValueParser::new().try_map(parse_dir_name),
         help = "Skip directories with this exact name and their subtrees during search (repeatable)"
     )]
-    pub ignore_dir: Vec<OsString>,
+    pub ignore_dir: Arc<HashSet<OsString>>,
 
     #[clap(
         long,
@@ -59,42 +62,47 @@ impl Args {
 
         debug!("Searching for files in {:?}", search_dir);
 
-        let mut iter = walkdir::WalkDir::new(search_dir)
-            .follow_links(self.follow_links)
-            .into_iter();
+        let cores = std::thread::available_parallelism().unwrap();
+        let ignore_dirs = self.ignore_dir.clone();
 
         debug!("Getting files");
 
-        loop {
-            match iter.next() {
-                Some(Ok(entry)) => {
-                    if !entry.file_type().is_dir() {
-                        continue;
-                    }
+        let walk = dua_core::walk(
+            search_dir,
+            usize::from(cores),
+            dua_core::Order::ParentFirst,
+            dua_core::Options::default().skip_metadata(),
+            move |entry| {
+                // target dir
+                if entry.file_name == *target_dir {
+                    return false;
+                }
 
-                    if self.ignore_dir.iter().any(|name| name == entry.file_name()) {
-                        iter.skip_current_dir();
+                // ignored
+                if ignore_dirs.iter().any(|name| *name == entry.file_name) {
+                    return false;
+                }
+
+                true
+            },
+        );
+        for entry in walk {
+            match entry {
+                Ok(entry) => {
+                    if !entry.file_type.is_dir() {
                         continue;
                     }
 
                     let path = entry.path();
-                    let is_target = path
-                        .components()
-                        .next_back()
-                        .is_some_and(|x| x.as_os_str() == target_dir);
+                    let is_target = path.file_name().is_some_and(|x| x == target_dir);
 
                     if is_target {
-                        // Do not continue searching the directory, as it is the target directory
-                        iter.skip_current_dir();
                         debug!("Found entry");
                         comms.push_entry(entry.into()).await.unwrap();
                         comms.set_changed(true);
                     }
                 }
-                None => {
-                    break;
-                }
-                _ => {}
+                Err(e) => break,
             }
         }
 
@@ -116,7 +124,7 @@ mod tests {
 
         let mut paths = Vec::new();
         while let Some(entry) = comms.pop_entry().unwrap() {
-            paths.push(entry.entry.path().strip_prefix(root).unwrap().to_owned());
+            paths.push(entry.path.strip_prefix(root).unwrap().to_owned());
         }
         paths.sort();
         paths

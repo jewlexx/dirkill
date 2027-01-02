@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::{path::Path, sync::Arc};
 
 pub fn recursive_size(path: impl AsRef<Path>) -> u64 {
     let path = path.as_ref();
@@ -28,7 +28,7 @@ pub enum DeletionState {
 #[derive(Debug, Clone)]
 pub struct DirEntry {
     pub size: u64,
-    pub entry: walkdir::DirEntry,
+    pub path: Arc<Path>,
     /// None if the entry hasn't been touched. Some(true) if the entry has been deleted, and Some(false) if it is being deleted
     pub deletion_state: DeletionState,
 }
@@ -39,7 +39,19 @@ impl From<walkdir::DirEntry> for DirEntry {
 
         Self {
             size,
-            entry,
+            path: entry.path().to_path_buf().into(),
+            deletion_state: DeletionState::default(),
+        }
+    }
+}
+
+impl From<dua_core::Entry> for DirEntry {
+    fn from(entry: dua_core::Entry) -> Self {
+        let size = recursive_size(entry.path());
+
+        Self {
+            size,
+            path: entry.path().into(),
             deletion_state: DeletionState::default(),
         }
     }

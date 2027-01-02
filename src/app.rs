@@ -59,29 +59,10 @@ impl From<Column> for usize {
     }
 }
 
-#[derive(Debug, Clone)]
-pub struct Entry {
-    pub path: String,
-    pub size: u64,
-    pub state: DeletionState,
-    pub original: DirEntry,
-}
-
-impl<'a> From<&'a DirEntry> for Entry {
-    fn from(entry: &'a DirEntry) -> Self {
-        Self {
-            path: entry.entry.path().display().to_string(),
-            size: entry.size,
-            state: entry.deletion_state,
-            original: entry.clone(),
-        }
-    }
-}
-
-impl Entry {
+impl DirEntry {
     fn to_row(&self) -> Row<'_> {
-        Row::new([self.path.clone(), {
-            match self.state {
+        Row::new([self.path.display().to_string().clone(), {
+            match self.deletion_state {
                 DeletionState::Deleted => "[DELETED]".to_string(),
                 DeletionState::Error => "[ERROR DELETING]".red().to_string(),
                 state => {
@@ -164,7 +145,7 @@ impl App {
                 self.comms
                     .handle_changed(async || {
                         trace!("Starting sort");
-                        let sorted = self.sorting_state.sorted().await;
+                        let sorted: Vec<DirEntry> = self.sorting_state.sorted().await;
                         trace!("Finished sort");
 
                         terminal.draw(|f| self.ui(&sorted, f))
@@ -218,7 +199,7 @@ impl App {
             let mut entries = sorted.lock().await;
             if entries
                 .get_mut(index)
-                .is_some_and(|entry| entry.state == DeletionState::Deleted)
+                .is_some_and(|entry| entry.deletion_state == DeletionState::Deleted)
             {
                 entries.remove(index);
 
@@ -228,9 +209,9 @@ impl App {
             let Some(entry) = entries.get_mut(index) else {
                 return Err(Error::MissingEntry(index));
             };
-            entry.state = DeletionState::Deleting;
+            entry.deletion_state = DeletionState::Deleting;
 
-            entry.original.entry.path().to_path_buf()
+            entry.path.clone()
         };
 
         let comms = self.comms.clone();
@@ -249,7 +230,7 @@ impl App {
                 return;
             };
 
-            entry.state = state;
+            entry.deletion_state = state;
             comms.set_changed(true);
         });
 
@@ -354,7 +335,7 @@ impl App {
     }
 
     #[tracing::instrument(skip_all)]
-    fn ui(&self, entries: &[Entry], frame: &mut Frame<'_>) {
+    fn ui(&self, entries: &[DirEntry], frame: &mut Frame<'_>) {
         let mut state = TableState::default();
         state.select(Some(self.index));
 
