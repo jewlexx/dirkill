@@ -1,9 +1,5 @@
-use std::{
-    convert::Infallible,
-    sync::{atomic::AtomicBool, Arc},
-};
+use std::sync::{atomic::AtomicBool, Arc};
 
-use no_panic::no_panic;
 use quork::{prelude::Flip, traits::flip::FlipImmut};
 
 #[derive(Debug, Clone)]
@@ -13,7 +9,6 @@ impl Column {
     const NAME_BOOL: bool = false;
     const SIZE_BOOL: bool = true;
 
-    #[no_panic]
     pub fn new(state: bool) -> Self {
         Self(Arc::new(AtomicBool::new(state)))
     }
@@ -60,11 +55,10 @@ impl Flip for Column {
 }
 
 impl<'a> FlipImmut<'a, Column> for Column {
-    type Error = Infallible;
+    type Error = quork::traits::flip::Error<bool>;
 
     fn try_flip(&'a self) -> Result<(), Self::Error> {
-        _ = self.0.try_flip();
-        Ok(())
+        self.0.try_flip()
     }
 
     fn try_flipped(&'a self) -> Result<Column, Self::Error> {
