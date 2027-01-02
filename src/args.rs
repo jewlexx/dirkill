@@ -1,4 +1,4 @@
-use std::{collections::HashSet, ffi::OsString, path::Path, sync::Arc};
+use std::{ffi::OsString, path::Path, sync::Arc};
 
 use clap::{
     builder::{OsStringValueParser, PathBufValueParser, TypedValueParser},
@@ -33,7 +33,7 @@ pub struct Args {
         value_parser = OsStringValueParser::new().try_map(parse_dir_name),
         help = "Skip directories with this exact name and their subtrees during search (repeatable)"
     )]
-    pub ignore_dir: Arc<HashSet<OsString>>,
+    pub ignore_dir: Vec<OsString>,
 
     #[clap(
         long,
@@ -63,7 +63,7 @@ impl Args {
         debug!("Searching for files in {:?}", search_dir);
 
         let cores = std::thread::available_parallelism().unwrap();
-        let ignore_dirs = self.ignore_dir.clone();
+        let ignore_dirs: Arc<[OsString]> = self.ignore_dir.clone().into();
 
         debug!("Getting files");
 
@@ -82,7 +82,7 @@ impl Args {
                     }
 
                     // ignored
-                    if ignore_dirs.iter().any(|name| *name == entry.file_name) {
+                    if ignore_dirs.contains(&entry.file_name) {
                         return false;
                     }
 
