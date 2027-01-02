@@ -3,6 +3,7 @@ use std::{
     sync::{atomic::AtomicBool, Arc},
 };
 
+use no_panic::no_panic;
 use quork::{prelude::Flip, traits::flip::FlipImmut};
 
 #[derive(Debug, Clone)]
@@ -12,6 +13,7 @@ impl Column {
     const NAME_BOOL: bool = false;
     const SIZE_BOOL: bool = true;
 
+    #[no_panic]
     pub fn new(state: bool) -> Self {
         Self(Arc::new(AtomicBool::new(state)))
     }

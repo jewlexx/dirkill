@@ -457,6 +457,7 @@ dependencies = [
  "crossterm",
  "flume",
  "fs_extra",
+ "no-panic",
  "quork",
  "ratatui",
  "rstest",
@@ -972,6 +973,17 @@ dependencies = [
  "cfg_aliases",
  "libc",
  "memoffset",
+]
+
+[[package]]
+name = "no-panic"
+version = "0.1.38"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3c47cd32132b920a84d97376dec83eb181c4f7893c7fbb426a6fd3fa0589e93d"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.15",
 ]
 
 [[package]]
