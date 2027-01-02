@@ -27,7 +27,9 @@ async fn main() {
     assert!(logs::init_tracing().is_ok(), "Failed to initialize tracing");
 
     std::panic::set_hook(Box::new(|info| {
-        app::pre_exit().unwrap();
+        if let Err(e) = app::pre_exit() {
+            eprintln!("{e}");
+        }
 
         eprintln!("{info}");
     }));
@@ -43,7 +45,8 @@ async fn main() {
     let sorting_task = app.sort_entries();
 
     let discovery_task = tokio::spawn(async move {
-        args.get_files(&args.dir, &comms).await;
+        args.get_files(&args.dir, &comms).await?;
+        Ok::<(), anyhow::Error>(())
     });
 
     if app.run().await.is_err() {

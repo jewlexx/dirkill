@@ -57,13 +57,17 @@ fn parse_dir_name(value: OsString) -> Result<OsString, &'static str> {
 
 impl Args {
     #[tracing::instrument(skip_all)]
-    pub async fn get_files(&self, search_dir: impl AsRef<Path> + core::fmt::Debug, comms: &Comms) {
+    pub async fn get_files(
+        &self,
+        search_dir: impl AsRef<Path> + core::fmt::Debug,
+        comms: &Comms,
+    ) -> anyhow::Result<()> {
         let search_dir = search_dir.as_ref();
         let target_dir = self.target.clone();
 
         debug!("Searching for files in {:?}", search_dir);
 
-        let cores = std::thread::available_parallelism().unwrap();
+        let cores = std::thread::available_parallelism()?;
         let ignore_dirs: Arc<[OsString]> = self.ignore_dir.clone().into();
 
         debug!("Getting files");
@@ -103,7 +107,7 @@ impl Args {
 
                     if is_target {
                         debug!("Found entry");
-                        comms.push_entry(entry.try_into()?).await.unwrap();
+                        comms.push_entry(entry.try_into()?).await?;
                         comms.set_changed(true);
                     }
                 }
@@ -112,6 +116,8 @@ impl Args {
         }
 
         comms.set_loading(false);
+
+        Ok(())
     }
 }
 
@@ -124,7 +130,7 @@ mod tests {
         let args = Args::try_parse_from(std::iter::once("dirkill").chain(options.iter().copied()))
             .unwrap();
         let comms = Comms::default();
-        args.get_files(root, &comms).await;
+        args.get_files(root, &comms).await.unwrap();
         comms.push_sort_tick().await.unwrap();
 
         let mut paths = Vec::new();
