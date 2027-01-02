@@ -5,7 +5,6 @@ use app::App;
 use args::Args;
 use clap::Parser;
 use comms::Comms;
-use ratatui::style::Color;
 use spinners::{Spinner, Spinners};
 
 mod app;
@@ -37,14 +36,9 @@ async fn main() {
 
     let args = Args::parse();
 
-    let color = match args.color.as_ref().map(color::parse_hex) {
-        Some(Ok(color)) => color,
-        _ => Color::Yellow,
-    };
-
     let comms = Comms::default();
 
-    let app = App::new(color, comms.clone());
+    let app = App::new(args.color.into(), comms.clone());
 
     let sorting_task = app.sort_entries();
 

@@ -5,7 +5,7 @@ use clap::{
     Parser,
 };
 
-use crate::comms::Comms;
+use crate::{color::Colour, comms::Comms};
 
 #[derive(Debug, Clone, Parser)]
 #[clap(name = "Dir Kill", version, author, about)]
@@ -37,9 +37,10 @@ pub struct Args {
 
     #[clap(
         long,
-        help = "The highlight color to use for the selected entry. Must be a hex value"
+        help = "The highlight color to use for the selected entry. Must be a hex value, or colour name",
+        default_value = "yellow"
     )]
-    pub color: Option<String>,
+    pub color: Colour,
 
     #[clap(short = 'l', long, help = "Whether or not to follow symlinks")]
     pub follow_links: bool,
