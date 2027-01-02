@@ -324,7 +324,13 @@ impl App {
                         sorting_state.sort().await;
                     }
                     Err(e) => match e {
-                        flume::RecvTimeoutError::Timeout => trace!("No entry popped"),
+                        flume::RecvTimeoutError::Timeout => {
+                            trace!("No entry popped");
+                            // This allows the task to be properly aborted,
+                            // and also stops it from hogging CPU
+                            // by not being stuck in a loop of sync code
+                            tokio::task::yield_now().await;
+                        }
                         flume::RecvTimeoutError::Disconnected => return,
                     },
                 }
